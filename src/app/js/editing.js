@@ -203,11 +203,28 @@ function inlineUpdateSubtask(wbs, field, rawValue) {
 
 // ---- Version snapshot dialog ----
 
+const AUTHOR_PREF_KEY = "project-web-tool:author";
+
+function nextVersionTag(list = versionList) {
+  let best = null;
+  for (const v of list) {
+    const match = String(v?.tag || "").trim().match(/^v?(\d+)(?:\.(\d+))?$/i);
+    if (!match) continue;
+    const major = Number(match[1]);
+    const minor = Number(match[2] ?? 0);
+    if (!best || major > best.major || (major === best.major && minor > best.minor)) {
+      best = { major, minor };
+    }
+  }
+  return best ? "V" + best.major + "." + (best.minor + 1) : "V1.0";
+}
+
 function openVersionModal() {
-  const nums = versionList.map((v) => parseFloat(v.tag.replace(/^V/i, ""))).filter((n) => !isNaN(n));
-  document.getElementById("verTagInput").value = nums.length
-    ? "V" + (Math.max(...nums) + 0.1).toFixed(1)
-    : "V1.0";
+  document.getElementById("verTagInput").value = nextVersionTag();
+  try {
+    const savedAuthor = localStorage.getItem(AUTHOR_PREF_KEY);
+    if (savedAuthor) document.getElementById("verAuthorInput").value = savedAuthor;
+  } catch (e) {}
   document.getElementById("verNoteInput").value = "";
   openAppDialog(document.getElementById("versionModal"));
 }
@@ -225,6 +242,9 @@ function confirmSaveVersion() {
     const note = document.getElementById("verNoteInput").value.trim() || "Schedule & resource update";
     if (!VERSION_TAG_PATTERN.test(tag)) throw inputError("msgInvalidVersionTag");
     if (versionList.some((v) => v.tag === tag)) throw inputError("msgVersionTagAlreadyExists");
+    try {
+      localStorage.setItem(AUTHOR_PREF_KEY, author);
+    } catch (e) {}
     pushUndo(t("msgUndoSaveVersion", tag));
     versionList.unshift({
       tag,
@@ -258,8 +278,9 @@ function populatePredOptions(excludeWbs) {
 
 function onModalTypeChange() {
   const type = document.getElementById("mdType").value;
+  const isMain = type === "Main Task";
   const parentSel = document.getElementById("mdParent");
-  if (type === "Main Task") {
+  if (isMain) {
     document.getElementById("mdParentLabel").textContent = t("lblMdParentFam");
     parentSel.innerHTML = projectData
       .map((f) => `<option value="${escapeHtml(f.wbs)}">${escapeHtml(f.wbs)}. ${escapeHtml(f.name)}</option>`)
@@ -274,7 +295,9 @@ function onModalTypeChange() {
       )
       .join("");
   }
-  document.getElementById("mdSubtaskFields").hidden = type === "Main Task";
+  document.getElementById("mdSubtaskFields").hidden = isMain;
+  const prioWrap = document.getElementById("mdPrioWrap");
+  if (prioWrap) prioWrap.hidden = isMain;
 }
 
 function setTaskDialogMode(mode) {
@@ -283,6 +306,8 @@ function setTaskDialogMode(mode) {
   document.getElementById("mdType").disabled = editing;
   for (const id of ["mdDeleteBtn", "mdMoveUp", "mdMoveDown"]) document.getElementById(id).hidden = !editing;
 }
+
+let modalOrigSchedule = { pred: "", lag: 0, start: "" };
 
 function openAddModal(defaultType) {
   try {
@@ -317,6 +342,7 @@ function openAddModal(defaultType) {
   document.getElementById("mdDays").value = "7";
   document.getElementById("mdFinish").value = addDays(today(), 6);
   document.getElementById("mdPct").value = "0";
+  modalOrigSchedule = { pred: "", lag: 0, start: today() };
   renderGroupInputs({});
   openAppDialog(document.getElementById("taskModal"));
   document.getElementById("mdName").focus();
@@ -349,6 +375,7 @@ function openEditModal(type, wbs) {
     document.getElementById("mdDays").value = item.days || "";
     document.getElementById("mdFinish").value = item.finish || "";
     document.getElementById("mdPct").value = item.pct || 0;
+    modalOrigSchedule = { pred: item.pred || "", lag: Number(item.lag || 0), start: item.start || "" };
     renderGroupInputs(item);
   }
   const index = found.list.indexOf(item);
@@ -363,12 +390,22 @@ function onModalPredChange() {
   const predTask = predWbs && findSubtaskByWbs(predWbs);
   if (predTask?.finish) {
     document.getElementById("mdStart").value = addDays(predTask.finish, 1 + lag);
-    onModalStartOrDaysChange();
+    onModalStartOrDaysChange(false);
+  } else if (predWbs) {
+    document.getElementById("mdStart").value = "";
+    onModalStartOrDaysChange(false);
   }
 }
 
-function onModalStartOrDaysChange() {
+function onModalStartOrDaysChange(startEdited = false) {
   const s = document.getElementById("mdStart").value.trim();
+  if (startEdited && parseDate(s)) {
+    const predWbs = document.getElementById("mdPred").value;
+    const predTask = predWbs && findSubtaskByWbs(predWbs);
+    if (predTask?.finish) {
+      document.getElementById("mdLag").value = String(diffDays(predTask.finish, s) - 2);
+    }
+  }
   const d = Number(document.getElementById("mdDays").value || 0);
   document.getElementById("mdFinish").value = parseDate(s) && d > 0 ? addDays(s, d - 1) : "";
 }
@@ -377,8 +414,11 @@ function saveModalTask() {
   const dialog = document.getElementById("taskModal");
   const value = (id) => document.getElementById(id).value.trim();
   const mode = value("mdMode"),
-    type = value("mdType"),
-    wbs = value("mdWbs"),
+    type = value("mdType");
+  if (type === "Sub-task" && typeof document !== "undefined" && document.activeElement?.id === "mdStart") {
+    onModalStartOrDaysChange(true);
+  }
+  const wbs = value("mdWbs"),
     name = value("mdName"),
     orig = value("mdOrigWbs"),
     parentWbs = value("mdParent");
@@ -424,6 +464,17 @@ function saveModalTask() {
         pct: Number(value("mdPct") || 0),
         ...readGroupInputs(),
       };
+      if (
+        input.pred &&
+        input.start &&
+        parseDate(input.start) &&
+        input.pred === modalOrigSchedule.pred &&
+        input.lag === modalOrigSchedule.lag &&
+        input.start !== modalOrigSchedule.start
+      ) {
+        const predTask = allItems(data).find((s) => s.wbs === input.pred);
+        if (predTask?.finish) input.lag = diffDays(predTask.finish, input.start) - 2;
+      }
       if (mode === "add") {
         children.push(input);
         return;

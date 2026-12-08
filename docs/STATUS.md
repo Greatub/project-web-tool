@@ -1,6 +1,6 @@
 # Current status
 
-Updated: 2026-10-27 (Asia/Shanghai).
+Updated: 2026-12-07 (Asia/Shanghai).
 
 ## Implemented
 
@@ -10,7 +10,16 @@ Updated: 2026-10-27 (Asia/Shanghai).
 - Controlled Excel v3, protected calculated cells, explicit 21/22-field mappings, group configuration, preview, source revision checks and downloads as new files. Legacy 14-column spreadsheet import remains positionally compatible; source-specific aliases have been removed. Legacy JSON requires a declared three-slot mapping.
 - Public source allowlist and irreversible identifier fingerprints with submission/push hooks. Historical source files, old templates, development images, raw audit records and old Git backups have been removed under explicit user authorization. The public repository was deleted and recreated under the same name, with a new repository identity and clean Git history; only the 13 reviewed files were uploaded.
 
-## Current change: maintainer handoff
+## Current change: audit alignment fixes
+
+- Task dialog: editing Start on a dependent sub-task now recalculates and persists `lag`; switching to a TBC predecessor clears `#mdStart` and `#mdFinish`; `#mdPrioWrap` hides for Main Task; `#mdPct` allows fractional values (`step="any"`).
+- Version modal: `nextVersionTag()` increments integer major/minor parts instead of floating-point `+ 0.1` (avoiding `V1.10+` wrap-back); `openVersionModal()` and `confirmSaveVersion()` remember the last author in `localStorage` (`project-web-tool:author`).
+- Views, filters & Gantt baseline: `populateTopFilters()` and `populateRoleFilter()` safely reset stale selections back to `ALL` / `NONE`; `renderMainTaskCards()` filters inner sub-tasks and renders signed `Lag`; `renderPeopleView()` responds to family/person/role filters while preserving matrix header/cell parity; `#raciMatrixTable` freezes its first two columns (`position: sticky`); `renderGanttAndTable()` includes active `baseMap` dates in timeline bounds, `applyStaticI18n()` aligns the legend baseline swatch to `#b8b4a9`, and `applyColumnLayout()` widens `finish` to `136px` only when a baseline is active.
+- Excel/binary exchange: `downloadBlob()` only appends `;charset=utf-8;` for string content; `xlsxSheetRowsRaw()` strips `<rPh>` phonetic runs via `xmlRichText()`, resolves relationship IDs via `getAttributeNS`, and supports sequential omitted `<row r>` / `<c r>` attributes while preserving strict rejection of invalid explicit references.
+- This change: regenerated `src/index.html`; `node scripts/build.cjs --check`, `npm.cmd test` (100 logic checks: 17 core, 33 Excel, 16 storage/translation/backup, 14 workflow, 20 Project XML), and `npm.cmd run privacy` (30 public files) passed. Local Playwright is not installed (`npm.cmd run test:e2e` not run in this environment).
+- Pending: browser E2E smoke test in CI/Playwright environment, manual bilingual 1024/1440 px desktop review, native Microsoft Project XML acceptance, and custom calendars proposal.
+
+## Previous change: maintainer handoff
 
 - Added bilingual `docs/HANDOFF.md` with the verified application baseline, operating workflow, source map, file contracts, data-safety/design rules, release procedure, troubleshooting boundaries and prioritized pending work. Linked it from README and explicitly allowlisted it for publication.
 - Application baseline `90168b9` passed [GitHub Actions run 40461697654](https://github.com/Greatub/project-web-tool/actions/runs/40461697654), including 95 logic checks and 30 browser checks. This confirms the final backup-revision correction as well as the guided workflow; manual screenshot/native Project acceptance remains pending.
@@ -109,9 +118,18 @@ Updated: 2026-10-27 (Asia/Shanghai).
 
 ## 简体中文
 
-更新：2026-10-27（Asia/Shanghai）。
+更新：2026-12-07（Asia/Shanghai）。
 
-### 本次变更：维护交接文档
+### 本次变更：审计项对齐修复
+
+- 任务弹窗：修改带前置子任务的开始日期可实时并持久化反算 `lag`；切换至 TBC 前置任务时清空 `#mdStart` 与 `#mdFinish`；主任务弹窗隐藏无效的优先级字段（`#mdPrioWrap`）；`#mdPct` 补充 `step="any"` 兼容小数进度。
+- 版本弹窗：`nextVersionTag()` 改为按主/次整数递增，修复 `V1.10+` 浮点回绕问题；通过 `localStorage`（`project-web-tool:author`）记忆上次保存版本填写的更新人。
+- 多视图筛选与基线边界：`populateTopFilters()` / `populateRoleFilter()` 在选项失效时自动回退至 `ALL` / `NONE`；任务卡片同步过滤子任务并显示带符号 `Lag`；人员视图响应阶段/人员/组别筛选且保持矩阵表头与单元格列数一致；`#raciMatrixTable` 前两列启用 `position: sticky` 横向冻结；甘特时间轴纳入对比基线起止日期，图例基线色块统一为 `#b8b4a9`，启用基线对比时 `finish` 列宽动态扩展至 `136px`。
+- Excel 与二进制下载：`downloadBlob()` 仅对文本追加 `;charset=utf-8;`，不再污染 `.xlsx` 二进制 MIME；`xlsxSheetRowsRaw()` 通过 `xmlRichText()` 过滤 `<rPh>` 拼音注音、按 `getAttributeNS` 解析命名空间 `r:id`，并兼容省略 `<row r>` / `<c r>` 属性（同时保留显式错误引用的严格拒绝）。
+- 本次验证：已重新构建 `src/index.html`，`node scripts/build.cjs --check`、`npm.cmd test`（100 项逻辑检查：core 17、Excel 33、存储与翻译 16、workflow 14、Project XML 20）以及 `npm.cmd run privacy`（30 个公开文件）全部通过；本机未安装 Playwright，未在本地执行 `test:e2e`。
+- 待办：在 CI/Playwright 环境复验浏览器冒烟测试、人工复核中英文 1024/1440 px 桌面布局、Microsoft Project 桌面 XML 实测及自定义日历后续开发。
+
+### 上次变更：维护交接文档
 
 - 新增中英文 `docs/HANDOFF.md`，包含已验证应用基线、操作流程、源码入口、文件交换、安全与设计约定、发布步骤、已知限制及后续优先级；README 增加入口，公开白名单明确允许该文件。
 - 最终应用基线 `90168b9` 的 CI 40461697654 通过 95 项逻辑和 30 项浏览器检查，覆盖最后的备份摘要修正。人工截图及原生 Project 验收仍待完成。

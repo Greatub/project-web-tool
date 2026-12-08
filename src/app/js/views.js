@@ -180,10 +180,12 @@ function renderColumnPicker() {
 
 function applyColumnLayout(columns = visibleColumns()) {
   const pane = document.getElementById("leftPane");
-  const fixed = columns.reduce((sum, c) => sum + c.width, 0);
+  const hasBaseline = !!getSelectedBaselineMap();
+  const colWidth = (c) => (c.key === "finish" && hasBaseline ? 136 : c.width);
+  const fixed = columns.reduce((sum, c) => sum + colWidth(c), 0);
   const nameColumn = columns.find((c) => c.key === "name");
   const nameWidth = Math.max(nameColumn.min, (pane?.clientWidth || 0) - fixed - 2);
-  const widths = columns.map((c) => (c.key === "name" ? nameWidth : c.width));
+  const widths = columns.map((c) => (c.key === "name" ? nameWidth : colWidth(c)));
   const total = widths.reduce((a, b) => a + b, 0);
   for (const table of document.querySelectorAll("#leftHeader table,#wbsBodyTable")) {
     table.querySelector("colgroup").innerHTML = widths.map((w) => '<col style="width:' + w + 'px">').join("");
@@ -294,6 +296,12 @@ function renderGanttAndTable() {
     if (f.start) allStarts.push(f.start);
     if (f.finish) allFinishes.push(f.finish);
   });
+  if (baseMap) {
+    baseMap.forEach(({ item }) => {
+      if (item.start) allStarts.push(item.start);
+      if (item.finish) allFinishes.push(item.finish);
+    });
+  }
   if (allStarts.length) {
     allStarts.sort();
     minDateStr = addDays(allStarts[0], -2);
@@ -541,14 +549,20 @@ function renderMainTaskCards() {
   projectData.forEach((fam) => {
     if (fltFam !== "ALL" && fam.wbs !== fltFam) return;
     fam.mainTasks.forEach((mt) => {
-      if (!personMatches(mt, fltPerson, fltRole)) return;
-      const subRowsHtml = mt.subtasks
+      const matchingSubs =
+        fltPerson !== "ALL"
+          ? mt.subtasks.filter((st) => personMatches(st, fltPerson, fltRole))
+          : fltRole !== "ALL"
+            ? mt.subtasks.filter((st) => splitPeople(st[fltRole]).length > 0)
+            : mt.subtasks;
+      if ((fltPerson !== "ALL" || fltRole !== "ALL") && !matchingSubs.length) return;
+      const subRowsHtml = matchingSubs
         .map(
           (st) => `
         <tr ondblclick="openEditModal('Sub-task','${st.wbs}')" style="cursor:pointer">
           <td>${escapeHtml(st.wbs)}</td>
           <td>${escapeHtml(st.name)}</td>
-          <td style="text-align:center">${st.pred ? `<span style="color:var(--sage-dark)">${st.pred}</span>` : "-"}</td>
+          <td style="text-align:center">${st.pred ? `<span style="color:var(--sage-dark)">${escapeHtml(st.pred)}${st.lag ? (st.lag > 0 ? `+${st.lag}d` : `${st.lag}d`) : ""}</span>` : "-"}</td>
           <td class="cell-date" style="text-align:center">${st.start || "TBC"}</td>
           <td class="cell-date" style="text-align:center">${st.finish || "TBC"}</td>
           <td style="text-align:center">${st.days || "-"}</td>
@@ -581,7 +595,7 @@ function renderMainTaskCards() {
                 <tr>
                   <th style="width:48px">WBS</th>
                   <th>${t("cardSubCol")}</th>
-                  <th style="width:52px">${t("cardPredCol")}</th>
+                  <th style="width:68px">${t("cardPredCol")}</th>
                   <th style="width:82px">${t("cardStartCol")}</th>
                   <th style="width:82px">${t("cardFinCol")}</th>
                   <th style="width:44px">${t("cardDaysCol")}</th>
@@ -772,22 +786,13 @@ function applyStaticI18n() {
   document.getElementById("btnExpandAll").textContent = t("btnExpandAll");
   document.getElementById("btnCollapseSub").textContent = t("btnCollapseSub");
 
-  const roleSel = document.getElementById("fltRole");
-  const curRole = roleSel.value || "ALL";
-  roleSel.innerHTML =
-    '<option value="ALL">' +
-    t("roleAll") +
-    "</option>" +
-    groups()
-      .map((g) => '<option value="' + g.id + '">' + escapeHtml(g.name) + "</option>")
-      .join("");
-  roleSel.value = curRole;
+  populateRoleFilter();
 
   // Footer Legend
   document.getElementById("legendItemsBox").innerHTML = `
     <span>${t("legendTitle")}</span>
     ${groupLegend()}
-    <span class="legend-dot"><span class="swatch" style="background:#9AABB8;height:4px"></span>${t("legBase")}</span>
+    <span class="legend-dot"><span class="swatch" style="background:#b8b4a9;height:4px"></span>${t("legBase")}</span>
     <span class="legend-dot"><span class="swatch swatch-delayed"></span>${t("legDelayed")}</span>
     <span class="legend-dot"><span class="bar-prio prio-1">P1</span>${t("legPriority")}</span>
 
@@ -867,22 +872,44 @@ function applyStaticI18n() {
   applyColumnLayout();
 }
 
+function restoreSelectValue(select, desired, validValues, fallback) {
+  const next = validValues.includes(desired) ? desired : fallback;
+  select.value = next;
+  return next;
+}
+
+function populateRoleFilter() {
+  const roleSel = document.getElementById("fltRole");
+  if (!roleSel) return;
+  const curRole = roleSel.value || "ALL";
+  const gs = groups();
+  roleSel.innerHTML =
+    '<option value="ALL">' +
+    t("roleAll") +
+    "</option>" +
+    gs.map((g) => '<option value="' + g.id + '">' + escapeHtml(g.name) + "</option>").join("");
+  restoreSelectValue(roleSel, curRole, ["ALL", ...gs.map((g) => g.id)], "ALL");
+}
+
 function populateTopFilters() {
   const famSel = document.getElementById("fltFamily");
   const curFam = famSel.value || "ALL";
   famSel.innerHTML =
     `<option value="ALL">${t("fltFamAll")}</option>` +
-    projectData.map((f) => `<option value="${f.wbs}">${f.wbs}. ${escapeHtml(f.name)}</option>`).join("");
-  famSel.value = curFam;
+    projectData.map((f) => `<option value="${escapeHtml(f.wbs)}">${escapeHtml(f.wbs)}. ${escapeHtml(f.name)}</option>`).join("");
+  restoreSelectValue(famSel, curFam, ["ALL", ...projectData.map((f) => f.wbs)], "ALL");
 
   const pSel = document.getElementById("fltPerson");
   const curP = pSel.value || "ALL";
+  const people = getPeople();
   pSel.innerHTML =
     `<option value="ALL">${t("fltPersonAll")}</option>` +
-    getPeople()
+    people
       .map((p) => `<option value="${escapeHtml(p.key)}">${escapeHtml(p.label)}</option>`)
       .join("");
-  pSel.value = curP;
+  restoreSelectValue(pSel, curP, ["ALL", ...people.map((p) => p.key)], "ALL");
+
+  populateRoleFilter();
 
   const baseSel = document.getElementById("fltBaseline");
   const curB = baseSel.value || selectedBaselineTag || "NONE";
@@ -894,7 +921,7 @@ function populateTopFilters() {
           `<option value="${escapeHtml(v.tag)}">${escapeHtml(v.tag)} (${escapeHtml(v.time.slice(0, 10))})</option>`,
       )
       .join("");
-  baseSel.value = curB;
+  selectedBaselineTag = restoreSelectValue(baseSel, curB, ["NONE", ...versionList.map((v) => v.tag)], "NONE");
 }
 
 function updateTopKpis() {
@@ -1086,12 +1113,27 @@ function groupLegend() {
 }
 
 function renderPeopleView() {
+  const fltFam = document.getElementById("fltFamily")?.value || "ALL";
+  const fltPerson = document.getElementById("fltPerson")?.value || "ALL";
+  const fltRole = document.getElementById("fltRole")?.value || "ALL";
   const people = getPeople(),
     gs = groups(),
-    subs = projectData.flatMap((f) => f.mainTasks.flatMap((m) => m.subtasks.map((s) => ({ s, m }))));
-  const rows = people
+    activeGroups = fltRole === "ALL" ? gs : gs.filter((g) => g.id === fltRole),
+    visibleFamilies = projectData.filter((f) => fltFam === "ALL" || f.wbs === fltFam),
+    subs = visibleFamilies.flatMap((f) => f.mainTasks.flatMap((m) => m.subtasks.map((s) => ({ s, m }))));
+  let visiblePeople = people;
+  if (fltPerson !== "ALL") {
+    const key = canonicalPerson(fltPerson).toLowerCase();
+    visiblePeople = visiblePeople.filter((p) => p.key.toLowerCase() === key);
+  }
+  if (fltFam !== "ALL" || fltRole !== "ALL") {
+    visiblePeople = visiblePeople.filter((p) =>
+      subs.some(({ s }) => activeGroups.some((g) => hasPerson(s[g.id], p.key))),
+    );
+  }
+  const rows = visiblePeople
     .map((p) => {
-      const selected = subs.filter(({ s }) => gs.some((g) => hasPerson(s[g.id], p.key))),
+      const selected = subs.filter(({ s }) => activeGroups.some((g) => hasPerson(s[g.id], p.key))),
         starts = selected
           .map(({ s }) => s.start)
           .filter(Boolean)
@@ -1106,7 +1148,7 @@ function renderPeopleView() {
         "</td><td>" +
         escapeHtml(p.group) +
         "</td>" +
-        gs
+        activeGroups
           .map((g) => "<td>" + selected.filter(({ s }) => hasPerson(s[g.id], p.key)).length + "</td>")
           .join("") +
         "<td>" +
@@ -1133,7 +1175,7 @@ function renderPeopleView() {
     "</th><th>" +
     t("pColGroup") +
     "</th>" +
-    groupHeaders() +
+    activeGroups.map((g) => "<th>" + escapeHtml(g.name) + "</th>").join("") +
     "<th>" +
     t("pColTotCnt") +
     "</th><th>" +
@@ -1145,40 +1187,45 @@ function renderPeopleView() {
     "</th></tr></thead><tbody>" +
     rows +
     "</tbody>";
+  const visibleMains = visibleFamilies
+    .flatMap((f) => f.mainTasks)
+    .filter((m) => {
+      if (fltPerson !== "ALL") return personMatches(m, fltPerson, fltRole);
+      if (fltRole !== "ALL") return activeGroups.some((g) => splitPeople(m[g.id]).length > 0);
+      return true;
+    });
   document.getElementById("raciMatrixTable").innerHTML =
     "<thead><tr><th>WBS</th><th>" +
     t("raciColMain") +
     "</th><th>" +
     t("raciColSpan") +
     "</th>" +
-    people.map((p) => "<th>" + escapeHtml(p.label) + "</th>").join("") +
+    visiblePeople.map((p) => "<th>" + escapeHtml(p.label) + "</th>").join("") +
     "</tr></thead><tbody>" +
-    projectData
-      .flatMap((f) =>
-        f.mainTasks.map(
-          (m) =>
-            "<tr><td>" +
-            escapeHtml(m.wbs) +
-            "</td><td>" +
-            escapeHtml(m.name) +
-            '</td><td class="cell-date">' +
-            (m.start || "TBC") +
-            " ~ " +
-            (m.finish || "TBC") +
-            "</td>" +
-            people
-              .map(
-                (p) =>
-                  "<td>" +
-                  gs
-                    .filter((g) => hasPerson(m[g.id], p.key))
-                    .map((g) => '<span class="pill pill-group1">' + escapeHtml(g.name) + "</span>")
-                    .join(" ") +
-                  "</td>",
-              )
-              .join("") +
-            "</tr>",
-        ),
+    visibleMains
+      .map(
+        (m) =>
+          "<tr><td>" +
+          escapeHtml(m.wbs) +
+          "</td><td>" +
+          escapeHtml(m.name) +
+          '</td><td class="cell-date">' +
+          (m.start || "TBC") +
+          " ~ " +
+          (m.finish || "TBC") +
+          "</td>" +
+          visiblePeople
+            .map(
+              (p) =>
+                "<td>" +
+                activeGroups
+                  .filter((g) => hasPerson(m[g.id], p.key))
+                  .map((g) => '<span class="pill pill-group1">' + escapeHtml(g.name) + "</span>")
+                  .join(" ") +
+                "</td>",
+            )
+            .join("") +
+          "</tr>",
       )
       .join("") +
     "</tbody>";

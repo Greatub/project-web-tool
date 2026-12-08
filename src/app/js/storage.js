@@ -11,7 +11,8 @@ function recordAudit(wbs, action, detail) {
 }
 
 function downloadBlob(content, filename, mime) {
-  const blob = new Blob([content], { type: mime + ";charset=utf-8;" });
+  const type = typeof content === "string" && mime && !/charset=/i.test(mime) ? mime + ";charset=utf-8;" : mime;
+  const blob = new Blob([content], { type });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;

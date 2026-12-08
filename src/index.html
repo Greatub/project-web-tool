@@ -966,6 +966,34 @@ select:disabled {
 #view-people table.data-grid td:nth-child(7) {
   white-space: nowrap;
 }
+#raciMatrixTable th:nth-child(1),
+#raciMatrixTable td:nth-child(1) {
+  position: sticky;
+  left: 0;
+  min-width: 68px;
+  width: 68px;
+  z-index: 2;
+  box-shadow: inset -1px 0 0 var(--border-hairline);
+}
+#raciMatrixTable th:nth-child(2),
+#raciMatrixTable td:nth-child(2) {
+  position: sticky;
+  left: 68px;
+  min-width: 200px;
+  z-index: 2;
+  box-shadow:
+    inset -1px 0 0 var(--border-soft),
+    2px 0 4px -2px rgba(0, 0, 0, 0.1);
+}
+#raciMatrixTable td:nth-child(1),
+#raciMatrixTable td:nth-child(2) {
+  background: var(--bg-panel);
+}
+#raciMatrixTable th:nth-child(1),
+#raciMatrixTable th:nth-child(2) {
+  background: #f0eee8;
+  z-index: 3;
+}
 .section-card-hdr {
   font-size: 14px;
   font-weight: 500;
@@ -2541,7 +2569,7 @@ tr.is-delayed td:first-child {
         <label id="lblMdWbs" for="mdWbs">WBS Code</label>
         <input type="text" id="mdWbs" placeholder="1.1.5 / 2.5">
       </div>
-      <div class="form-field">
+      <div class="form-field" id="mdPrioWrap">
         <label id="lblMdPrio" for="mdPrio">Priority</label>
         <select id="mdPrio">
           <option value="1">1 (High)</option>
@@ -2566,13 +2594,13 @@ tr.is-delayed td:first-child {
         <div class="form-field">
           <label id="lblMdStart" for="mdStart">Starting Date</label>
           <span class="date-field">
-            <input type="text" id="mdStart" class="date-text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" onchange="onModalStartOrDaysChange()">
+            <input type="text" id="mdStart" class="date-text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" onchange="onModalStartOrDaysChange(true)">
             <button type="button" class="btn btn-icon date-picker-btn" data-date-for="mdStart"></button>
           </span>
         </div>
         <div class="form-field">
           <label id="lblMdDays" for="mdDays">Duration (Days)</label>
-          <input type="number" id="mdDays" min="1" value="7" onchange="onModalStartOrDaysChange()">
+          <input type="number" id="mdDays" min="1" value="7" onchange="onModalStartOrDaysChange(false)">
         </div>
         <div class="form-field">
           <label id="lblMdFinish" for="mdFinish">Delivery Date (Auto)</label>
@@ -2580,7 +2608,7 @@ tr.is-delayed td:first-child {
         </div>
         <div class="form-field">
           <label id="lblMdPct" for="mdPct">% Complete (0~100)</label>
-          <input type="number" id="mdPct" min="0" max="100" value="0">
+          <input type="number" id="mdPct" min="0" max="100" step="any" value="0">
         </div>
         <div id="taskGroupInputs" class="form-grid two-col full"></div>
       </div>
@@ -4313,7 +4341,8 @@ function recordAudit(wbs, action, detail) {
 }
 
 function downloadBlob(content, filename, mime) {
-  const blob = new Blob([content], { type: mime + ";charset=utf-8;" });
+  const type = typeof content === "string" && mime && !/charset=/i.test(mime) ? mime + ";charset=utf-8;" : mime;
+  const blob = new Blob([content], { type });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -5057,6 +5086,30 @@ function xlsxSheetRows(files, sheetName = "Plan") {
   }
 }
 
+function xmlRichText(node) {
+  let out = "";
+  for (const child of node.children || []) {
+    if (child.localName === "t") out += child.textContent || "";
+    else if (child.localName === "r") {
+      for (const part of child.children || []) {
+        if (part.localName === "t") out += part.textContent || "";
+      }
+    }
+  }
+  return out;
+}
+
+function excelColName(n) {
+  let col = "",
+    k = n;
+  while (k > 0) {
+    const rem = (k - 1) % 26;
+    col = String.fromCharCode(65 + rem) + col;
+    k = Math.floor((k - 1) / 26);
+  }
+  return col;
+}
+
 function xlsxSheetRowsRaw(files, sheetName = "Plan") {
   const book = xmlDocument(files["xl/workbook.xml"], "workbook"),
     rel = xmlDocument(files["xl/_rels/workbook.xml.rels"], "relationships");
@@ -5064,7 +5117,9 @@ function xlsxSheetRowsRaw(files, sheetName = "Plan") {
     (s) => s.getAttribute("name") === sheetName,
   );
   if (sheets.length !== 1) throw inputError("msgExpectedExactlyOneWorksheet", sheetName);
-  const id = sheets[0].getAttribute("r:id"),
+  const id =
+      sheets[0].getAttributeNS?.("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ||
+      sheets[0].getAttribute("r:id"),
     link = [...rel.getElementsByTagNameNS("*", "Relationship")].find((r) => r.getAttribute("Id") === id);
   if (!link || link.getAttribute("TargetMode") === "External")
     throw inputError("msgInvalidPlanWorksheetRelationship");
@@ -5080,32 +5135,40 @@ function xlsxSheetRowsRaw(files, sheetName = "Plan") {
   if (files["xl/sharedStrings.xml"])
     [
       ...xmlDocument(files["xl/sharedStrings.xml"], "shared strings").getElementsByTagNameNS("*", "si"),
-    ].forEach((si) =>
-      shared.push([...si.getElementsByTagNameNS("*", "t")].map((t) => t.textContent).join("")),
-    );
+    ].forEach((si) => shared.push(xmlRichText(si)));
   const date1904 = ["1", "true"].includes(
     book.getElementsByTagNameNS("*", "workbookPr")[0]?.getAttribute("date1904"),
   );
   const rows = [];
+  let nextRowIndex = 0;
   for (const r of sheet.getElementsByTagNameNS("*", "row")) {
-    const index = Number(r.getAttribute("r")) - 1;
+    const rAttr = r.getAttribute("r");
+    const index = rAttr == null || rAttr === "" ? nextRowIndex : Number(rAttr) - 1;
     if (!Number.isInteger(index) || index < 0 || index > 100000) throw inputError("msgInvalidWorksheetRow");
     if (rows[index]) throw inputError("msgDuplicateWorksheetRow", index + 1);
+    nextRowIndex = index + 1;
     const values = [],
       seenCells = new Set();
+    let nextCol = 1;
     for (const c of r.getElementsByTagNameNS("*", "c")) {
-      const ref = c.getAttribute("r") || "",
-        col = ref.replace(/\d/g, "");
-      let n = 0;
-      for (const ch of col) n = n * 26 + ch.charCodeAt(0) - 64;
-      if (n < 1 || n > 16384) throw inputError("msgInvalidCellReference", ref);
-      if (
-        !/^[A-Z]+[1-9][0-9]*$/.test(ref) ||
-        Number(ref.match(/[0-9]+$/)[0]) !== index + 1 ||
-        seenCells.has(n)
-      )
-        throw inputError("msgDuplicateOrMisplacedCell", ref);
+      const refAttr = c.getAttribute("r");
+      let ref, n;
+      if (refAttr == null || refAttr === "") {
+        n = nextCol;
+        if (n < 1 || n > 16384) throw inputError("msgInvalidCellReference", String(n));
+        ref = excelColName(n) + (index + 1);
+      } else {
+        ref = refAttr;
+        const col = ref.replace(/\d/g, "");
+        n = 0;
+        for (const ch of col) n = n * 26 + ch.charCodeAt(0) - 64;
+        if (n < 1 || n > 16384) throw inputError("msgInvalidCellReference", ref);
+        if (!/^[A-Z]+[1-9][0-9]*$/.test(ref) || Number(ref.match(/[0-9]+$/)[0]) !== index + 1)
+          throw inputError("msgDuplicateOrMisplacedCell", ref);
+      }
+      if (seenCells.has(n)) throw inputError("msgDuplicateOrMisplacedCell", ref);
       seenCells.add(n);
+      nextCol = n + 1;
       if (c.getElementsByTagNameNS("*", "f").length)
         throw inputError("msgCellContainsAFormulaPasteValues", ref);
       const type = c.getAttribute("t"),
@@ -5117,7 +5180,10 @@ function xlsxSheetRowsRaw(files, sheetName = "Plan") {
         type === "s"
           ? shared[Number(v)]
           : type === "inlineStr"
-            ? [...c.getElementsByTagNameNS("*", "t")].map((t) => t.textContent).join("")
+            ? (() => {
+                const isEl = [...(c.children || [])].find((ch) => ch.localName === "is");
+                return isEl ? xmlRichText(isEl) : xmlRichText(c);
+              })()
             : type === "b"
               ? v === "1"
               : type === "str" || type === "d"
@@ -7270,10 +7336,12 @@ function renderColumnPicker() {
 
 function applyColumnLayout(columns = visibleColumns()) {
   const pane = document.getElementById("leftPane");
-  const fixed = columns.reduce((sum, c) => sum + c.width, 0);
+  const hasBaseline = !!getSelectedBaselineMap();
+  const colWidth = (c) => (c.key === "finish" && hasBaseline ? 136 : c.width);
+  const fixed = columns.reduce((sum, c) => sum + colWidth(c), 0);
   const nameColumn = columns.find((c) => c.key === "name");
   const nameWidth = Math.max(nameColumn.min, (pane?.clientWidth || 0) - fixed - 2);
-  const widths = columns.map((c) => (c.key === "name" ? nameWidth : c.width));
+  const widths = columns.map((c) => (c.key === "name" ? nameWidth : colWidth(c)));
   const total = widths.reduce((a, b) => a + b, 0);
   for (const table of document.querySelectorAll("#leftHeader table,#wbsBodyTable")) {
     table.querySelector("colgroup").innerHTML = widths.map((w) => '<col style="width:' + w + 'px">').join("");
@@ -7384,6 +7452,12 @@ function renderGanttAndTable() {
     if (f.start) allStarts.push(f.start);
     if (f.finish) allFinishes.push(f.finish);
   });
+  if (baseMap) {
+    baseMap.forEach(({ item }) => {
+      if (item.start) allStarts.push(item.start);
+      if (item.finish) allFinishes.push(item.finish);
+    });
+  }
   if (allStarts.length) {
     allStarts.sort();
     minDateStr = addDays(allStarts[0], -2);
@@ -7631,14 +7705,20 @@ function renderMainTaskCards() {
   projectData.forEach((fam) => {
     if (fltFam !== "ALL" && fam.wbs !== fltFam) return;
     fam.mainTasks.forEach((mt) => {
-      if (!personMatches(mt, fltPerson, fltRole)) return;
-      const subRowsHtml = mt.subtasks
+      const matchingSubs =
+        fltPerson !== "ALL"
+          ? mt.subtasks.filter((st) => personMatches(st, fltPerson, fltRole))
+          : fltRole !== "ALL"
+            ? mt.subtasks.filter((st) => splitPeople(st[fltRole]).length > 0)
+            : mt.subtasks;
+      if ((fltPerson !== "ALL" || fltRole !== "ALL") && !matchingSubs.length) return;
+      const subRowsHtml = matchingSubs
         .map(
           (st) => `
         <tr ondblclick="openEditModal('Sub-task','${st.wbs}')" style="cursor:pointer">
           <td>${escapeHtml(st.wbs)}</td>
           <td>${escapeHtml(st.name)}</td>
-          <td style="text-align:center">${st.pred ? `<span style="color:var(--sage-dark)">${st.pred}</span>` : "-"}</td>
+          <td style="text-align:center">${st.pred ? `<span style="color:var(--sage-dark)">${escapeHtml(st.pred)}${st.lag ? (st.lag > 0 ? `+${st.lag}d` : `${st.lag}d`) : ""}</span>` : "-"}</td>
           <td class="cell-date" style="text-align:center">${st.start || "TBC"}</td>
           <td class="cell-date" style="text-align:center">${st.finish || "TBC"}</td>
           <td style="text-align:center">${st.days || "-"}</td>
@@ -7671,7 +7751,7 @@ function renderMainTaskCards() {
                 <tr>
                   <th style="width:48px">WBS</th>
                   <th>${t("cardSubCol")}</th>
-                  <th style="width:52px">${t("cardPredCol")}</th>
+                  <th style="width:68px">${t("cardPredCol")}</th>
                   <th style="width:82px">${t("cardStartCol")}</th>
                   <th style="width:82px">${t("cardFinCol")}</th>
                   <th style="width:44px">${t("cardDaysCol")}</th>
@@ -7862,22 +7942,13 @@ function applyStaticI18n() {
   document.getElementById("btnExpandAll").textContent = t("btnExpandAll");
   document.getElementById("btnCollapseSub").textContent = t("btnCollapseSub");
 
-  const roleSel = document.getElementById("fltRole");
-  const curRole = roleSel.value || "ALL";
-  roleSel.innerHTML =
-    '<option value="ALL">' +
-    t("roleAll") +
-    "</option>" +
-    groups()
-      .map((g) => '<option value="' + g.id + '">' + escapeHtml(g.name) + "</option>")
-      .join("");
-  roleSel.value = curRole;
+  populateRoleFilter();
 
   // Footer Legend
   document.getElementById("legendItemsBox").innerHTML = `
     <span>${t("legendTitle")}</span>
     ${groupLegend()}
-    <span class="legend-dot"><span class="swatch" style="background:#9AABB8;height:4px"></span>${t("legBase")}</span>
+    <span class="legend-dot"><span class="swatch" style="background:#b8b4a9;height:4px"></span>${t("legBase")}</span>
     <span class="legend-dot"><span class="swatch swatch-delayed"></span>${t("legDelayed")}</span>
     <span class="legend-dot"><span class="bar-prio prio-1">P1</span>${t("legPriority")}</span>
 
@@ -7957,22 +8028,44 @@ function applyStaticI18n() {
   applyColumnLayout();
 }
 
+function restoreSelectValue(select, desired, validValues, fallback) {
+  const next = validValues.includes(desired) ? desired : fallback;
+  select.value = next;
+  return next;
+}
+
+function populateRoleFilter() {
+  const roleSel = document.getElementById("fltRole");
+  if (!roleSel) return;
+  const curRole = roleSel.value || "ALL";
+  const gs = groups();
+  roleSel.innerHTML =
+    '<option value="ALL">' +
+    t("roleAll") +
+    "</option>" +
+    gs.map((g) => '<option value="' + g.id + '">' + escapeHtml(g.name) + "</option>").join("");
+  restoreSelectValue(roleSel, curRole, ["ALL", ...gs.map((g) => g.id)], "ALL");
+}
+
 function populateTopFilters() {
   const famSel = document.getElementById("fltFamily");
   const curFam = famSel.value || "ALL";
   famSel.innerHTML =
     `<option value="ALL">${t("fltFamAll")}</option>` +
-    projectData.map((f) => `<option value="${f.wbs}">${f.wbs}. ${escapeHtml(f.name)}</option>`).join("");
-  famSel.value = curFam;
+    projectData.map((f) => `<option value="${escapeHtml(f.wbs)}">${escapeHtml(f.wbs)}. ${escapeHtml(f.name)}</option>`).join("");
+  restoreSelectValue(famSel, curFam, ["ALL", ...projectData.map((f) => f.wbs)], "ALL");
 
   const pSel = document.getElementById("fltPerson");
   const curP = pSel.value || "ALL";
+  const people = getPeople();
   pSel.innerHTML =
     `<option value="ALL">${t("fltPersonAll")}</option>` +
-    getPeople()
+    people
       .map((p) => `<option value="${escapeHtml(p.key)}">${escapeHtml(p.label)}</option>`)
       .join("");
-  pSel.value = curP;
+  restoreSelectValue(pSel, curP, ["ALL", ...people.map((p) => p.key)], "ALL");
+
+  populateRoleFilter();
 
   const baseSel = document.getElementById("fltBaseline");
   const curB = baseSel.value || selectedBaselineTag || "NONE";
@@ -7984,7 +8077,7 @@ function populateTopFilters() {
           `<option value="${escapeHtml(v.tag)}">${escapeHtml(v.tag)} (${escapeHtml(v.time.slice(0, 10))})</option>`,
       )
       .join("");
-  baseSel.value = curB;
+  selectedBaselineTag = restoreSelectValue(baseSel, curB, ["NONE", ...versionList.map((v) => v.tag)], "NONE");
 }
 
 function updateTopKpis() {
@@ -8176,12 +8269,27 @@ function groupLegend() {
 }
 
 function renderPeopleView() {
+  const fltFam = document.getElementById("fltFamily")?.value || "ALL";
+  const fltPerson = document.getElementById("fltPerson")?.value || "ALL";
+  const fltRole = document.getElementById("fltRole")?.value || "ALL";
   const people = getPeople(),
     gs = groups(),
-    subs = projectData.flatMap((f) => f.mainTasks.flatMap((m) => m.subtasks.map((s) => ({ s, m }))));
-  const rows = people
+    activeGroups = fltRole === "ALL" ? gs : gs.filter((g) => g.id === fltRole),
+    visibleFamilies = projectData.filter((f) => fltFam === "ALL" || f.wbs === fltFam),
+    subs = visibleFamilies.flatMap((f) => f.mainTasks.flatMap((m) => m.subtasks.map((s) => ({ s, m }))));
+  let visiblePeople = people;
+  if (fltPerson !== "ALL") {
+    const key = canonicalPerson(fltPerson).toLowerCase();
+    visiblePeople = visiblePeople.filter((p) => p.key.toLowerCase() === key);
+  }
+  if (fltFam !== "ALL" || fltRole !== "ALL") {
+    visiblePeople = visiblePeople.filter((p) =>
+      subs.some(({ s }) => activeGroups.some((g) => hasPerson(s[g.id], p.key))),
+    );
+  }
+  const rows = visiblePeople
     .map((p) => {
-      const selected = subs.filter(({ s }) => gs.some((g) => hasPerson(s[g.id], p.key))),
+      const selected = subs.filter(({ s }) => activeGroups.some((g) => hasPerson(s[g.id], p.key))),
         starts = selected
           .map(({ s }) => s.start)
           .filter(Boolean)
@@ -8196,7 +8304,7 @@ function renderPeopleView() {
         "</td><td>" +
         escapeHtml(p.group) +
         "</td>" +
-        gs
+        activeGroups
           .map((g) => "<td>" + selected.filter(({ s }) => hasPerson(s[g.id], p.key)).length + "</td>")
           .join("") +
         "<td>" +
@@ -8223,7 +8331,7 @@ function renderPeopleView() {
     "</th><th>" +
     t("pColGroup") +
     "</th>" +
-    groupHeaders() +
+    activeGroups.map((g) => "<th>" + escapeHtml(g.name) + "</th>").join("") +
     "<th>" +
     t("pColTotCnt") +
     "</th><th>" +
@@ -8235,40 +8343,45 @@ function renderPeopleView() {
     "</th></tr></thead><tbody>" +
     rows +
     "</tbody>";
+  const visibleMains = visibleFamilies
+    .flatMap((f) => f.mainTasks)
+    .filter((m) => {
+      if (fltPerson !== "ALL") return personMatches(m, fltPerson, fltRole);
+      if (fltRole !== "ALL") return activeGroups.some((g) => splitPeople(m[g.id]).length > 0);
+      return true;
+    });
   document.getElementById("raciMatrixTable").innerHTML =
     "<thead><tr><th>WBS</th><th>" +
     t("raciColMain") +
     "</th><th>" +
     t("raciColSpan") +
     "</th>" +
-    people.map((p) => "<th>" + escapeHtml(p.label) + "</th>").join("") +
+    visiblePeople.map((p) => "<th>" + escapeHtml(p.label) + "</th>").join("") +
     "</tr></thead><tbody>" +
-    projectData
-      .flatMap((f) =>
-        f.mainTasks.map(
-          (m) =>
-            "<tr><td>" +
-            escapeHtml(m.wbs) +
-            "</td><td>" +
-            escapeHtml(m.name) +
-            '</td><td class="cell-date">' +
-            (m.start || "TBC") +
-            " ~ " +
-            (m.finish || "TBC") +
-            "</td>" +
-            people
-              .map(
-                (p) =>
-                  "<td>" +
-                  gs
-                    .filter((g) => hasPerson(m[g.id], p.key))
-                    .map((g) => '<span class="pill pill-group1">' + escapeHtml(g.name) + "</span>")
-                    .join(" ") +
-                  "</td>",
-              )
-              .join("") +
-            "</tr>",
-        ),
+    visibleMains
+      .map(
+        (m) =>
+          "<tr><td>" +
+          escapeHtml(m.wbs) +
+          "</td><td>" +
+          escapeHtml(m.name) +
+          '</td><td class="cell-date">' +
+          (m.start || "TBC") +
+          " ~ " +
+          (m.finish || "TBC") +
+          "</td>" +
+          visiblePeople
+            .map(
+              (p) =>
+                "<td>" +
+                activeGroups
+                  .filter((g) => hasPerson(m[g.id], p.key))
+                  .map((g) => '<span class="pill pill-group1">' + escapeHtml(g.name) + "</span>")
+                  .join(" ") +
+                "</td>",
+            )
+            .join("") +
+          "</tr>",
       )
       .join("") +
     "</tbody>";
@@ -8743,11 +8856,28 @@ function inlineUpdateSubtask(wbs, field, rawValue) {
 
 // ---- Version snapshot dialog ----
 
+const AUTHOR_PREF_KEY = "project-web-tool:author";
+
+function nextVersionTag(list = versionList) {
+  let best = null;
+  for (const v of list) {
+    const match = String(v?.tag || "").trim().match(/^v?(\d+)(?:\.(\d+))?$/i);
+    if (!match) continue;
+    const major = Number(match[1]);
+    const minor = Number(match[2] ?? 0);
+    if (!best || major > best.major || (major === best.major && minor > best.minor)) {
+      best = { major, minor };
+    }
+  }
+  return best ? "V" + best.major + "." + (best.minor + 1) : "V1.0";
+}
+
 function openVersionModal() {
-  const nums = versionList.map((v) => parseFloat(v.tag.replace(/^V/i, ""))).filter((n) => !isNaN(n));
-  document.getElementById("verTagInput").value = nums.length
-    ? "V" + (Math.max(...nums) + 0.1).toFixed(1)
-    : "V1.0";
+  document.getElementById("verTagInput").value = nextVersionTag();
+  try {
+    const savedAuthor = localStorage.getItem(AUTHOR_PREF_KEY);
+    if (savedAuthor) document.getElementById("verAuthorInput").value = savedAuthor;
+  } catch (e) {}
   document.getElementById("verNoteInput").value = "";
   openAppDialog(document.getElementById("versionModal"));
 }
@@ -8765,6 +8895,9 @@ function confirmSaveVersion() {
     const note = document.getElementById("verNoteInput").value.trim() || "Schedule & resource update";
     if (!VERSION_TAG_PATTERN.test(tag)) throw inputError("msgInvalidVersionTag");
     if (versionList.some((v) => v.tag === tag)) throw inputError("msgVersionTagAlreadyExists");
+    try {
+      localStorage.setItem(AUTHOR_PREF_KEY, author);
+    } catch (e) {}
     pushUndo(t("msgUndoSaveVersion", tag));
     versionList.unshift({
       tag,
@@ -8798,8 +8931,9 @@ function populatePredOptions(excludeWbs) {
 
 function onModalTypeChange() {
   const type = document.getElementById("mdType").value;
+  const isMain = type === "Main Task";
   const parentSel = document.getElementById("mdParent");
-  if (type === "Main Task") {
+  if (isMain) {
     document.getElementById("mdParentLabel").textContent = t("lblMdParentFam");
     parentSel.innerHTML = projectData
       .map((f) => `<option value="${escapeHtml(f.wbs)}">${escapeHtml(f.wbs)}. ${escapeHtml(f.name)}</option>`)
@@ -8814,7 +8948,9 @@ function onModalTypeChange() {
       )
       .join("");
   }
-  document.getElementById("mdSubtaskFields").hidden = type === "Main Task";
+  document.getElementById("mdSubtaskFields").hidden = isMain;
+  const prioWrap = document.getElementById("mdPrioWrap");
+  if (prioWrap) prioWrap.hidden = isMain;
 }
 
 function setTaskDialogMode(mode) {
@@ -8823,6 +8959,8 @@ function setTaskDialogMode(mode) {
   document.getElementById("mdType").disabled = editing;
   for (const id of ["mdDeleteBtn", "mdMoveUp", "mdMoveDown"]) document.getElementById(id).hidden = !editing;
 }
+
+let modalOrigSchedule = { pred: "", lag: 0, start: "" };
 
 function openAddModal(defaultType) {
   try {
@@ -8857,6 +8995,7 @@ function openAddModal(defaultType) {
   document.getElementById("mdDays").value = "7";
   document.getElementById("mdFinish").value = addDays(today(), 6);
   document.getElementById("mdPct").value = "0";
+  modalOrigSchedule = { pred: "", lag: 0, start: today() };
   renderGroupInputs({});
   openAppDialog(document.getElementById("taskModal"));
   document.getElementById("mdName").focus();
@@ -8889,6 +9028,7 @@ function openEditModal(type, wbs) {
     document.getElementById("mdDays").value = item.days || "";
     document.getElementById("mdFinish").value = item.finish || "";
     document.getElementById("mdPct").value = item.pct || 0;
+    modalOrigSchedule = { pred: item.pred || "", lag: Number(item.lag || 0), start: item.start || "" };
     renderGroupInputs(item);
   }
   const index = found.list.indexOf(item);
@@ -8903,12 +9043,22 @@ function onModalPredChange() {
   const predTask = predWbs && findSubtaskByWbs(predWbs);
   if (predTask?.finish) {
     document.getElementById("mdStart").value = addDays(predTask.finish, 1 + lag);
-    onModalStartOrDaysChange();
+    onModalStartOrDaysChange(false);
+  } else if (predWbs) {
+    document.getElementById("mdStart").value = "";
+    onModalStartOrDaysChange(false);
   }
 }
 
-function onModalStartOrDaysChange() {
+function onModalStartOrDaysChange(startEdited = false) {
   const s = document.getElementById("mdStart").value.trim();
+  if (startEdited && parseDate(s)) {
+    const predWbs = document.getElementById("mdPred").value;
+    const predTask = predWbs && findSubtaskByWbs(predWbs);
+    if (predTask?.finish) {
+      document.getElementById("mdLag").value = String(diffDays(predTask.finish, s) - 2);
+    }
+  }
   const d = Number(document.getElementById("mdDays").value || 0);
   document.getElementById("mdFinish").value = parseDate(s) && d > 0 ? addDays(s, d - 1) : "";
 }
@@ -8917,8 +9067,11 @@ function saveModalTask() {
   const dialog = document.getElementById("taskModal");
   const value = (id) => document.getElementById(id).value.trim();
   const mode = value("mdMode"),
-    type = value("mdType"),
-    wbs = value("mdWbs"),
+    type = value("mdType");
+  if (type === "Sub-task" && typeof document !== "undefined" && document.activeElement?.id === "mdStart") {
+    onModalStartOrDaysChange(true);
+  }
+  const wbs = value("mdWbs"),
     name = value("mdName"),
     orig = value("mdOrigWbs"),
     parentWbs = value("mdParent");
@@ -8964,6 +9117,17 @@ function saveModalTask() {
         pct: Number(value("mdPct") || 0),
         ...readGroupInputs(),
       };
+      if (
+        input.pred &&
+        input.start &&
+        parseDate(input.start) &&
+        input.pred === modalOrigSchedule.pred &&
+        input.lag === modalOrigSchedule.lag &&
+        input.start !== modalOrigSchedule.start
+      ) {
+        const predTask = allItems(data).find((s) => s.wbs === input.pred);
+        if (predTask?.finish) input.lag = diffDays(predTask.finish, input.start) - 2;
+      }
       if (mode === "add") {
         children.push(input);
         return;

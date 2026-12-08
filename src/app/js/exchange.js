@@ -149,6 +149,30 @@ function xlsxSheetRows(files, sheetName = "Plan") {
   }
 }
 
+function xmlRichText(node) {
+  let out = "";
+  for (const child of node.children || []) {
+    if (child.localName === "t") out += child.textContent || "";
+    else if (child.localName === "r") {
+      for (const part of child.children || []) {
+        if (part.localName === "t") out += part.textContent || "";
+      }
+    }
+  }
+  return out;
+}
+
+function excelColName(n) {
+  let col = "",
+    k = n;
+  while (k > 0) {
+    const rem = (k - 1) % 26;
+    col = String.fromCharCode(65 + rem) + col;
+    k = Math.floor((k - 1) / 26);
+  }
+  return col;
+}
+
 function xlsxSheetRowsRaw(files, sheetName = "Plan") {
   const book = xmlDocument(files["xl/workbook.xml"], "workbook"),
     rel = xmlDocument(files["xl/_rels/workbook.xml.rels"], "relationships");
@@ -156,7 +180,9 @@ function xlsxSheetRowsRaw(files, sheetName = "Plan") {
     (s) => s.getAttribute("name") === sheetName,
   );
   if (sheets.length !== 1) throw inputError("msgExpectedExactlyOneWorksheet", sheetName);
-  const id = sheets[0].getAttribute("r:id"),
+  const id =
+      sheets[0].getAttributeNS?.("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ||
+      sheets[0].getAttribute("r:id"),
     link = [...rel.getElementsByTagNameNS("*", "Relationship")].find((r) => r.getAttribute("Id") === id);
   if (!link || link.getAttribute("TargetMode") === "External")
     throw inputError("msgInvalidPlanWorksheetRelationship");
@@ -172,32 +198,40 @@ function xlsxSheetRowsRaw(files, sheetName = "Plan") {
   if (files["xl/sharedStrings.xml"])
     [
       ...xmlDocument(files["xl/sharedStrings.xml"], "shared strings").getElementsByTagNameNS("*", "si"),
-    ].forEach((si) =>
-      shared.push([...si.getElementsByTagNameNS("*", "t")].map((t) => t.textContent).join("")),
-    );
+    ].forEach((si) => shared.push(xmlRichText(si)));
   const date1904 = ["1", "true"].includes(
     book.getElementsByTagNameNS("*", "workbookPr")[0]?.getAttribute("date1904"),
   );
   const rows = [];
+  let nextRowIndex = 0;
   for (const r of sheet.getElementsByTagNameNS("*", "row")) {
-    const index = Number(r.getAttribute("r")) - 1;
+    const rAttr = r.getAttribute("r");
+    const index = rAttr == null || rAttr === "" ? nextRowIndex : Number(rAttr) - 1;
     if (!Number.isInteger(index) || index < 0 || index > 100000) throw inputError("msgInvalidWorksheetRow");
     if (rows[index]) throw inputError("msgDuplicateWorksheetRow", index + 1);
+    nextRowIndex = index + 1;
     const values = [],
       seenCells = new Set();
+    let nextCol = 1;
     for (const c of r.getElementsByTagNameNS("*", "c")) {
-      const ref = c.getAttribute("r") || "",
-        col = ref.replace(/\d/g, "");
-      let n = 0;
-      for (const ch of col) n = n * 26 + ch.charCodeAt(0) - 64;
-      if (n < 1 || n > 16384) throw inputError("msgInvalidCellReference", ref);
-      if (
-        !/^[A-Z]+[1-9][0-9]*$/.test(ref) ||
-        Number(ref.match(/[0-9]+$/)[0]) !== index + 1 ||
-        seenCells.has(n)
-      )
-        throw inputError("msgDuplicateOrMisplacedCell", ref);
+      const refAttr = c.getAttribute("r");
+      let ref, n;
+      if (refAttr == null || refAttr === "") {
+        n = nextCol;
+        if (n < 1 || n > 16384) throw inputError("msgInvalidCellReference", String(n));
+        ref = excelColName(n) + (index + 1);
+      } else {
+        ref = refAttr;
+        const col = ref.replace(/\d/g, "");
+        n = 0;
+        for (const ch of col) n = n * 26 + ch.charCodeAt(0) - 64;
+        if (n < 1 || n > 16384) throw inputError("msgInvalidCellReference", ref);
+        if (!/^[A-Z]+[1-9][0-9]*$/.test(ref) || Number(ref.match(/[0-9]+$/)[0]) !== index + 1)
+          throw inputError("msgDuplicateOrMisplacedCell", ref);
+      }
+      if (seenCells.has(n)) throw inputError("msgDuplicateOrMisplacedCell", ref);
       seenCells.add(n);
+      nextCol = n + 1;
       if (c.getElementsByTagNameNS("*", "f").length)
         throw inputError("msgCellContainsAFormulaPasteValues", ref);
       const type = c.getAttribute("t"),
@@ -209,7 +243,10 @@ function xlsxSheetRowsRaw(files, sheetName = "Plan") {
         type === "s"
           ? shared[Number(v)]
           : type === "inlineStr"
-            ? [...c.getElementsByTagNameNS("*", "t")].map((t) => t.textContent).join("")
+            ? (() => {
+                const isEl = [...(c.children || [])].find((ch) => ch.localName === "is");
+                return isEl ? xmlRichText(isEl) : xmlRichText(c);
+              })()
             : type === "b"
               ? v === "1"
               : type === "str" || type === "d"

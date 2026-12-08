@@ -958,6 +958,34 @@ select:disabled {
 #view-people table.data-grid td:nth-child(7) {
   white-space: nowrap;
 }
+#raciMatrixTable th:nth-child(1),
+#raciMatrixTable td:nth-child(1) {
+  position: sticky;
+  left: 0;
+  min-width: 68px;
+  width: 68px;
+  z-index: 2;
+  box-shadow: inset -1px 0 0 var(--border-hairline);
+}
+#raciMatrixTable th:nth-child(2),
+#raciMatrixTable td:nth-child(2) {
+  position: sticky;
+  left: 68px;
+  min-width: 200px;
+  z-index: 2;
+  box-shadow:
+    inset -1px 0 0 var(--border-soft),
+    2px 0 4px -2px rgba(0, 0, 0, 0.1);
+}
+#raciMatrixTable td:nth-child(1),
+#raciMatrixTable td:nth-child(2) {
+  background: var(--bg-panel);
+}
+#raciMatrixTable th:nth-child(1),
+#raciMatrixTable th:nth-child(2) {
+  background: #f0eee8;
+  z-index: 3;
+}
 .section-card-hdr {
   font-size: 14px;
   font-weight: 500;

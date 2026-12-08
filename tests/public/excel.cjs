@@ -2,6 +2,7 @@ const fs = require("node:fs"),
   vm = require("node:vm"),
   assert = require("node:assert/strict"),
   crypto = require("node:crypto"),
+  cp = require("node:child_process"),
   path = require("node:path");
 const html = fs.readFileSync(path.join(__dirname, "../../src/index.html"), "utf8"),
   script = html.match(/<script>([\s\S]*?)<\/script>/)[1].split("// Synchronize scroll")[0];
@@ -9,8 +10,59 @@ const nodes = new Map(),
   storage = new Map();
 let failWrites = false,
   checks = 0;
+const pythonXml = `import json,sys,xml.etree.ElementTree as E
+def node(e):
+ ns,local=e.tag[1:].split('}',1) if e.tag.startswith('{') else ('',e.tag)
+ attrs=[]
+ for k,v in e.attrib.items():
+  ans,alocal=k[1:].split('}',1) if k.startswith('{') else ('',k)
+  attrs.append([ans,alocal,v])
+ return dict(localName=local,namespaceURI=ns,textContent=''.join(e.itertext()),attrs=attrs,children=[node(c) for c in e])
+try: print(json.dumps(node(E.fromstring(sys.stdin.buffer.read())),ensure_ascii=True))
+except Exception as e: print(str(e),file=sys.stderr);sys.exit(1)`;
+function hydrateXml(n) {
+  n.getAttribute = (name) => {
+    const found = n.attrs.find(([ns, local]) => !ns && local === name);
+    return found ? found[2] : null;
+  };
+  n.getAttributeNS = (ns, local) => {
+    const found = n.attrs.find(([aNs, aLocal]) => aNs === ns && aLocal === local);
+    return found ? found[2] : null;
+  };
+  n.getElementsByTagNameNS = (ns, local) =>
+    n.children.flatMap((c) => [
+      ...((ns === "*" || c.namespaceURI === ns) && (local === "*" || c.localName === local) ? [c] : []),
+      ...c.getElementsByTagNameNS(ns, local),
+    ]);
+  n.children = n.children.map(hydrateXml);
+  return n;
+}
+class TestDOMParser {
+  parseFromString(text) {
+    const p = cp.spawnSync(process.platform === "win32" ? "python" : "python3", ["-c", pythonXml], {
+      input: text,
+      encoding: "utf8",
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    if (p.status !== 0) throw new Error("Invalid XML: " + p.stderr);
+    const root = hydrateXml(JSON.parse(p.stdout));
+    return {
+      documentElement: root,
+      getElementsByTagNameNS: (ns, name) => root.getElementsByTagNameNS(ns, name),
+    };
+  }
+}
+const createdBlobs = [];
+class TrackedBlob extends Blob {
+  constructor(parts, opts) {
+    super(parts, opts);
+    createdBlobs.push({ parts, type: opts?.type || "" });
+  }
+}
 const document = {
   documentElement: { style: { setProperty() {} } },
+  body: { appendChild() {} },
+  createElement: () => ({ click() {}, remove() {} }),
   getElementById(id) {
     if (!nodes.has(id))
       nodes.set(id, {
@@ -25,6 +77,9 @@ const document = {
 const ctx = vm.createContext({
   console,
   document,
+  DOMParser: TestDOMParser,
+  URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
+  setTimeout: () => 0,
   localStorage: {
     getItem: (k) => storage.get(k) || null,
     setItem(k, v) {
@@ -40,7 +95,7 @@ const ctx = vm.createContext({
   Number,
   String,
   JSON,
-  Blob,
+  Blob: TrackedBlob,
   Response,
   DecompressionStream,
   TextEncoder,
@@ -470,6 +525,36 @@ function payload(mode = "update") {
     failWrites = false;
     assert.equal(storage.get(key), raw);
     assert.equal(run("storageReadBlocked"), true);
+  });
+
+  await test("xlsxSheetRows strips phonetic rPh runs, resolves namespace r:id and handles omitted row/cell refs", () => {
+    ctx.compatFiles = {
+      "xl/workbook.xml":
+        '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:ns0="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Plan" sheetId="1" ns0:id="rId1"/></sheets></workbook>',
+      "xl/_rels/workbook.xml.rels":
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      "xl/sharedStrings.xml":
+        '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Task A</t><rPh sb="0" eb="2"><t>PHONETIC</t></rPh></si><si><r><t>Part 1</t></r><r><t> Part 2</t></r><rPh sb="0" eb="4"><t>NOISE</t></rPh></si></sst>',
+      "xl/worksheets/sheet1.xml":
+        '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c><c t="inlineStr"><is><t>Inline</t><rPh sb="0" eb="6"><t>NOISE</t></rPh></is></c></row></sheetData></worksheet>',
+    };
+    const parsed = JSON.parse(run("JSON.stringify(xlsxSheetRows(compatFiles, 'Plan'))"));
+    assert.deepEqual(parsed, [["Task A", "Part 1 Part 2", "Inline"]]);
+
+    ctx.badRefFiles = {
+      ...ctx.compatFiles,
+      "xl/worksheets/sheet1.xml":
+        '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="B9" t="inlineStr"><is><t>Bad</t></is></c></row></sheetData></worksheet>',
+    };
+    assert.throws(() => run("xlsxSheetRows(badRefFiles, 'Plan')"));
+  });
+
+  await test("downloadBlob leaves binary xlsx MIME untouched while adding utf-8 charset to text", () => {
+    createdBlobs.length = 0;
+    run("downloadBlob(new Uint8Array([1,2,3]), 'out.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')");
+    run("downloadBlob('{}', 'out.json', 'application/json')");
+    assert.equal(createdBlobs[0].type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    assert.equal(createdBlobs[1].type, "application/json;charset=utf-8;");
   });
 
   console.log(checks + " Excel contract checks passed");

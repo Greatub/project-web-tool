@@ -253,7 +253,7 @@
         <label id="lblMdWbs" for="mdWbs">WBS Code</label>
         <input type="text" id="mdWbs" placeholder="1.1.5 / 2.5">
       </div>
-      <div class="form-field">
+      <div class="form-field" id="mdPrioWrap">
         <label id="lblMdPrio" for="mdPrio">Priority</label>
         <select id="mdPrio">
           <option value="1">1 (High)</option>
@@ -278,13 +278,13 @@
         <div class="form-field">
           <label id="lblMdStart" for="mdStart">Starting Date</label>
           <span class="date-field">
-            <input type="text" id="mdStart" class="date-text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" onchange="onModalStartOrDaysChange()">
+            <input type="text" id="mdStart" class="date-text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" onchange="onModalStartOrDaysChange(true)">
             <button type="button" class="btn btn-icon date-picker-btn" data-date-for="mdStart"></button>
           </span>
         </div>
         <div class="form-field">
           <label id="lblMdDays" for="mdDays">Duration (Days)</label>
-          <input type="number" id="mdDays" min="1" value="7" onchange="onModalStartOrDaysChange()">
+          <input type="number" id="mdDays" min="1" value="7" onchange="onModalStartOrDaysChange(false)">
         </div>
         <div class="form-field">
           <label id="lblMdFinish" for="mdFinish">Delivery Date (Auto)</label>
@@ -292,7 +292,7 @@
         </div>
         <div class="form-field">
           <label id="lblMdPct" for="mdPct">% Complete (0~100)</label>
-          <input type="number" id="mdPct" min="0" max="100" value="0">
+          <input type="number" id="mdPct" min="0" max="100" step="any" value="0">
         </div>
         <div id="taskGroupInputs" class="form-grid two-col full"></div>
       </div>
