@@ -6,6 +6,7 @@ const root = path.resolve(__dirname, "..");
 const PUBLIC_FILES = [
   ".gitignore",
   "README.md",
+  "CHANGELOG.md",
   "package.json",
   "src/index.html",
   "src/app/shell.html",

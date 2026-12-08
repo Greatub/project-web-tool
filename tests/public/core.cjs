@@ -233,4 +233,14 @@ test("privacy gate rejects non-allowlisted files, credentials and local paths", 
     1,
   );
 });
+test("application version stays synchronized across package.json, build output and CHANGELOG", () => {
+  const path = require("node:path");
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8"));
+  const changelog = fs.readFileSync(path.join(__dirname, "../../CHANGELOG.md"), "utf8");
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+  assert.equal(run("APP_VERSION"), pkg.version);
+  assert.ok(html.includes(`<meta name="app-version" content="${pkg.version}">`));
+  assert.ok(html.includes(`id="appVersionBadge">v${pkg.version}<`));
+  assert.ok(changelog.includes(`## [${pkg.version}]`));
+});
 console.log(checks + " checks passed");

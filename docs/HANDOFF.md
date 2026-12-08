@@ -98,8 +98,8 @@ CI uses Ubuntu 24.04 and installs Chromium with system dependencies. Test screen
 1. Inspect Git status and fetch `origin`; integrate newer `main` without overwriting local changes. The repository's public contract is the allowlist in `scripts/privacy-check.cjs`, not the entire working folder.
 2. Add only reviewed generic source/docs/tests. A new public file needs both a `PUBLIC_FILES` entry and an explicit `.gitignore` exception. Do not use force-add to bypass these rules.
 3. Run relevant tests and local privacy checks **before** upload. The pre-commit hook scans staged content/build freshness; pre-push scans tracked content/history and runs all logic checks. Do not bypass hooks.
-4. Update STATUS with implementation, this change's actual validation and pending work. Keep historical validation clearly attributed.
-5. Commit and push to the intended branch, then verify the exact pushed revision's CI. Record the commit/run when reporting completion.
+4. Update `package.json` (`version`), `CHANGELOG.md` and STATUS with implementation, this change's actual validation and pending work, then rebuild `src/index.html` (`npm run build`). Keep historical validation clearly attributed.
+5. Commit, create annotated release tag `vX.Y.Z` when releasing (`git tag -a vX.Y.Z -m "Release vX.Y.Z"`), and push both branch and tag to the intended remote, then verify the exact pushed revision's CI. Record the commit/tag/run when reporting completion.
 
 The local development workspace may contain an independent Git checkout named `public-release/`. Run Git inside that checkout and keep reviewed source copies synchronized. Do not blindly initialize or upload the parent workspace. `npm run release` creates a new allowlisted `public-release/` and refuses an existing target: **do not delete an existing Git checkout to rerun it**. In a fresh clone with no target it can generate a distribution copy; it is not a substitute for committing/pushing.
 
@@ -152,7 +152,7 @@ Never publish real project names, task/personnel data, source workbooks, private
 
 ### 发布与后续
 
-新增公开文件须同时修改 `PUBLIC_FILES` 和 `.gitignore`，禁止强制添加绕过白名单。提交前扫描，推送前通过完整回归及历史扫描，保留 hooks，更新 STATUS，推送后核对具体提交的 CI。`npm run release` 只负责生成新的白名单副本，目标已存在会拒绝；不要为了重新生成而删除已有 Git 工作副本，也不要把生成副本当成已推送。
+新增公开文件须同时修改 `PUBLIC_FILES` 和 `.gitignore`，禁止强制添加绕过白名单。提交前扫描，推送前通过完整回归及历史扫描，保留 hooks；发版时同步递增 `package.json` 版本号、更新 `CHANGELOG.md` 与 STATUS、重新构建 `src/index.html`，提交后打 `vX.Y.Z` 注释标签并随分支一并推送，然后核对具体提交的 CI。`npm run release` 只负责生成新的白名单副本，目标已存在会拒绝；不要为了重新生成而删除已有 Git 工作副本，也不要把生成副本当成已推送。
 
 接下来优先人工复核中英文桌面与首次使用流程，再验证 Microsoft Project 桌面往返。自定义日历目前仅完成可行性评估，尚未开发：建议第一阶段仅支持项目级整天日历、每周工作日、节假日及调休例外，增加带版本的 Excel/JSON 交换和影响预览；旧项目默认仍按自然日，先明确工期/Lag 单位及迁移规则，再考虑 XML 日历映射。
 

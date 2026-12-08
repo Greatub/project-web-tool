@@ -400,6 +400,7 @@ const I18N = {
     msgEmptyDemo: "填入虚构示例",
     legTip:
       "提示：拖拽任务条或选中后按方向键改期 · 拖右边缘或 Shift+方向键调整工期 · Ctrl+Z 撤销 · Ctrl+滚轮缩放",
+    appVersionLabel: "应用版本",
   },
   en: {
     langBtn: "🌐 切换中文",
@@ -817,6 +818,7 @@ const I18N = {
     msgEmptyDemo: "Fill with fictional demo",
     legTip:
       "Tip: drag a bar or focus it and use the arrow keys to reschedule · drag the right edge or Shift+Arrow to change duration · Ctrl+Z undoes · Ctrl+wheel zooms",
+    appVersionLabel: "App version",
   },
 };
 

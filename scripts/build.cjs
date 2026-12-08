@@ -7,6 +7,11 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const app = path.join(root, "src", "app");
 const output = path.join(root, "src", "index.html");
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+const version = String(pkg.version || "").trim();
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+  throw new Error("package.json version must be valid SemVer: " + version);
+}
 // Order matters only for top-level constants that reference each other; boot.js must stay last.
 const SCRIPTS = [
   "i18n",
@@ -28,14 +33,19 @@ function read(file) {
 function build() {
   const shell = read("shell.html");
   const styles = read("styles.css");
-  const scripts = SCRIPTS.map((file) => `// ---- src/app/${file} ----\n${read(file).trimEnd()}\n`).join("\n");
+  const scripts =
+    `const APP_VERSION = ${JSON.stringify(version)};\n\n` +
+    SCRIPTS.map((file) => `// ---- src/app/${file} ----\n${read(file).trimEnd()}\n`).join("\n");
   if (/<\/(script|style)[\s>]/i.test(styles + scripts))
     throw new Error("Sources must not contain closing script/style tags");
+  if (!shell.includes("@build:version"))
+    throw new Error("shell.html must contain @build:version");
   for (const marker of ["/* @build:styles */", "/* @build:scripts */"]) {
     if (shell.split(marker).length !== 2)
       throw new Error("shell.html must contain " + marker + " exactly once");
   }
   return shell
+    .replaceAll("@build:version", () => version)
     .replace("/* @build:styles */", () => styles.trimEnd())
     .replace("/* @build:scripts */", () => scripts.trimEnd());
 }
@@ -56,4 +66,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build, SOURCES: SOURCES.map((file) => "src/app/" + file) };
+module.exports = { build, version, SOURCES: SOURCES.map((file) => "src/app/" + file) };

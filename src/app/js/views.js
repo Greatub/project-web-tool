@@ -798,6 +798,13 @@ function applyStaticI18n() {
 
   `;
   document.getElementById("legendTipBox").textContent = t("legTip");
+  const verBadge = document.getElementById("appVersionBadge");
+  if (verBadge && typeof APP_VERSION === "string") {
+    verBadge.textContent = "v" + APP_VERSION;
+    const verLabel = t("appVersionLabel") + " v" + APP_VERSION;
+    verBadge.setAttribute("aria-label", verLabel);
+    verBadge.title = verLabel;
+  }
 
   renderTableHeader();
   document.getElementById("lblColumns").textContent = t("lblColumns");

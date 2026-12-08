@@ -34,6 +34,10 @@ The application remains an offline, framework-free single HTML file with no runt
 
 Keep the script order declared in `scripts/build.cjs`; these scripts share application state and are not independently loaded modules. The shell must retain exactly one styles marker and one scripts marker. Additions to the build sources must also be reviewed in the public allowlist and ignore rules. Never hand-patch only the generated HTML. Every new interface string, error, accessible label or dialog action must have both English and Chinese entries; preserve user text rather than translating it.
 
+### Versioning and releases
+
+The application uses Semantic Versioning (`MAJOR.MINOR.PATCH`: `PATCH` for bug fixes, `MINOR` for backward-compatible features, `MAJOR` for breaking changes). `package.json` (`version`) is the single source of truth; `scripts/build.cjs` injects `APP_VERSION`, `<meta name="app-version">`, and the lightweight footer badge `#appVersionBadge` into `src/index.html`. Application versioning is separate from bundle `schemaVersion`, Excel `v3` template versions, and per-project version snapshots. Every release must update `package.json`, `CHANGELOG.md`, `docs/STATUS.md`, rebuild `src/index.html`, and push an annotated Git tag `vX.Y.Z` after all verification and privacy gates pass.
+
 ### Editing, history and data safety contract
 
 - Keep three task levels: phase (Family), main task and sub-task. Empty phases must remain visible and usable. Suggest WBS values when adding items; retain validation for uniqueness, hierarchy, dates and dependencies.
@@ -153,6 +157,10 @@ Implementation follows Microsoft's [Project XML reference](https://learn.microso
 | `scripts/build.cjs` | 确定性源码拼装及产物一致性检查 |
 
 保持构建脚本中的加载顺序；各脚本共享应用状态，并非独立加载的模块。页面模板必须各保留一个样式和脚本构建标记。新增构建源码须同步审核公开白名单及忽略规则。所有新增界面文字、错误、无障碍标签和操作均须提供中英文；用户输入原文不翻译。
+
+## 版本号与发布管理
+
+应用版本遵循语义化版本（`MAJOR.MINOR.PATCH`：修复升级 `PATCH`，向后兼容新功能升级 `MINOR`，破坏性变更升级 `MAJOR`）。`package.json` 的 `version` 字段为唯一来源；`scripts/build.cjs` 在构建时自动向 `src/index.html` 注入 JS 常量 `APP_VERSION`、`<meta name="app-version">` 及页脚版本徽章 `#appVersionBadge`。应用版本号独立于项目包 `schemaVersion`、Excel `v3` 模板版本与项目内保存的版本快照。每次发布须同步更新 `package.json`、`CHANGELOG.md`、`docs/STATUS.md`，重新构建 `src/index.html`，并在全部测试与隐私门禁通过后推送 `vX.Y.Z` 注释标签。
 
 ## 编辑、历史与数据安全规范
 

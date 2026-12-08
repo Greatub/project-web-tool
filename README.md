@@ -83,7 +83,7 @@ Add every new interface string to both languages in `src/app/js/i18n.js`; `npm t
 
 After initializing Git in a reviewed public copy, run `npm run prepare-hooks` to enable commit and push checks. GitHub Actions runs the same checks. The allowlist, one-way identifier fingerprints and credential scanning help block known leaks; new business data, documents and logs still require review. Do not bypass ignore rules with force-add. Exported JSON and Excel files may contain private data.
 
-See [Current status](docs/STATUS.md) for scope and verification and [Public release and interface conventions](docs/PUBLIC.md) for the release contract.
+See [Current status](docs/STATUS.md) for scope and verification, [Changelog](CHANGELOG.md) for SemVer releases (`package.json` injects `APP_VERSION` into `src/index.html`), and [Public release and interface conventions](docs/PUBLIC.md) for the release contract.
 
 ## 简体中文
 
@@ -138,4 +138,4 @@ npm run release
 
 在公开副本初始化 Git 后，运行 `npm run prepare-hooks` 启用提交/推送检查。GitHub Actions 在提交后运行同样检查。白名单、单向标识指纹和凭据扫描帮助阻断已知泄漏；新加入的业务数据、文档及日志仍需人工审核，不要使用强制添加绕过忽略规则。用户导出的 JSON / Excel 可能包含私有数据，应留在仓库外。
 
-范围与本次验证见 [状态](docs/STATUS.md)，公开及视觉约定见 [公开约定](docs/PUBLIC.md)。本工具尚无登录、服务端同步、多人协作或权限隔离。
+范围与本次验证见 [状态](docs/STATUS.md)，版本变更历史见 [变更日志](CHANGELOG.md)（以 `package.json` 的 SemVer 版本号为唯一来源并在构建时注入 `src/index.html`），公开及视觉约定见 [公开约定](docs/PUBLIC.md)。本工具尚无登录、服务端同步、多人协作或权限隔离。

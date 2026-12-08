@@ -1,6 +1,6 @@
 # Current status
 
-Updated: 2026-12-07 (Asia/Shanghai).
+Updated: 2026-12-08 (Asia/Shanghai).
 
 ## Implemented
 
@@ -10,7 +10,14 @@ Updated: 2026-12-07 (Asia/Shanghai).
 - Controlled Excel v3, protected calculated cells, explicit 21/22-field mappings, group configuration, preview, source revision checks and downloads as new files. Legacy 14-column spreadsheet import remains positionally compatible; source-specific aliases have been removed. Legacy JSON requires a declared three-slot mapping.
 - Public source allowlist and irreversible identifier fingerprints with submission/push hooks. Historical source files, old templates, development images, raw audit records and old Git backups have been removed under explicit user authorization. The public repository was deleted and recreated under the same name, with a new repository identity and clean Git history; only the 13 reviewed files were uploaded.
 
-## Current change: audit alignment fixes
+## Current change: SemVer version management (v0.2.1)
+
+- Adopted Semantic Versioning with `package.json` (`0.2.1`) as the single source of truth; `scripts/build.cjs` injects `APP_VERSION`, `<meta name="app-version">`, and footer indicator `#appVersionBadge` into `src/index.html`.
+- Added bilingual `CHANGELOG.md` to `.gitignore` and `PUBLIC_FILES` in `scripts/privacy-check.cjs`; documented SemVer, build injection, `CHANGELOG.md`, and `vX.Y.Z` Git tagging conventions in `README.md`, `docs/PUBLIC.md`, and `docs/HANDOFF.md`.
+- Added version-consistency test in `tests/public/core.cjs`.
+- This change: regenerated `src/index.html`; `node scripts/build.cjs --check`, `npm.cmd test` (101 logic checks: 18 core, 33 Excel, 16 storage/translation/backup, 14 workflow, 20 Project XML), and `npm.cmd run privacy` (31 public files) passed locally. Local Playwright is not installed (`npm.cmd run test:e2e` relies on CI `browser-smoke`).
+
+## Previous change: audit alignment fixes
 
 - Task dialog: editing Start on a dependent sub-task now recalculates and persists `lag`; switching to a TBC predecessor clears `#mdStart` and `#mdFinish`; `#mdPrioWrap` hides for Main Task; `#mdPct` allows fractional values (`step="any"`).
 - Version modal: `nextVersionTag()` increments integer major/minor parts instead of floating-point `+ 0.1` (avoiding `V1.10+` wrap-back); `openVersionModal()` and `confirmSaveVersion()` remember the last author in `localStorage` (`project-web-tool:author`).
@@ -118,9 +125,16 @@ Updated: 2026-12-07 (Asia/Shanghai).
 
 ## 简体中文
 
-更新：2026-12-07（Asia/Shanghai）。
+更新：2026-12-08（Asia/Shanghai）。
 
-### 本次变更：审计项对齐修复
+### 本次变更：SemVer 版本号管理（v0.2.1）
+
+- 建立以 `package.json`（`0.2.1`）为唯一来源的语义化版本管理；`scripts/build.cjs` 构建时向 `src/index.html` 注入 JS 常量 `APP_VERSION`、`<meta name="app-version">` 及页脚版本徽章 `#appVersionBadge`。
+- 新增中英文 `CHANGELOG.md` 并同步纳入 `.gitignore` 与 `scripts/privacy-check.cjs` 白名单；在 `README.md`、`docs/PUBLIC.md` 与 `docs/HANDOFF.md` 补充版本号递增、构建注入、变更日志及 `vX.Y.Z` 标签发布规范。
+- 在 `tests/public/core.cjs` 增加版本号一致性自动化检查。
+- 本次验证：已重新构建 `src/index.html`，`node scripts/build.cjs --check`、`npm.cmd test`（101 项逻辑检查：core 18、Excel 33、存储与翻译 16、workflow 14、Project XML 20）以及 `npm.cmd run privacy`（31 个公开文件）本地通过；本机未安装 Playwright，浏览器测试由 CI `browser-smoke` 覆盖。
+
+### 上次变更：审计项对齐修复
 
 - 任务弹窗：修改带前置子任务的开始日期可实时并持久化反算 `lag`；切换至 TBC 前置任务时清空 `#mdStart` 与 `#mdFinish`；主任务弹窗隐藏无效的优先级字段（`#mdPrioWrap`）；`#mdPct` 补充 `step="any"` 兼容小数进度。
 - 版本弹窗：`nextVersionTag()` 改为按主/次整数递增，修复 `V1.10+` 浮点回绕问题；通过 `localStorage`（`project-web-tool:author`）记忆上次保存版本填写的更新人。
